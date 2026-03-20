@@ -1,0 +1,152 @@
+{
+  "periods": 4,
+  "hours_per_period": 6,
+  "demand": [
+    [
+      180,
+      195,
+      205,
+      210,
+      220,
+      235
+    ],
+    [
+      175,
+      185,
+      198,
+      215,
+      225,
+      230
+    ],
+    [
+      170,
+      180,
+      192,
+      205,
+      218,
+      224
+    ],
+    [
+      185,
+      198,
+      210,
+      220,
+      232,
+      240
+    ]
+  ],
+  "reserve": [
+    [
+      25,
+      25,
+      25,
+      30,
+      30,
+      30
+    ],
+    [
+      25,
+      25,
+      25,
+      30,
+      30,
+      30
+    ],
+    [
+      25,
+      25,
+      25,
+      30,
+      30,
+      30
+    ],
+    [
+      25,
+      25,
+      25,
+      30,
+      30,
+      30
+    ]
+  ],
+  "max_units_on_maintenance": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "units": [
+    {
+      "name": "GT-1",
+      "max_capacity": 110,
+      "min_capacity": 25,
+      "fixed_cost": 85,
+      "variable_cost": 14,
+      "maintenance_cost": 1800,
+      "min_operating_hours_between_maintenance": 18,
+      "max_operating_hours_between_maintenance": 38,
+      "maintenance_duration_periods": 1,
+      "startup_cost": 120,
+      "min_up_time": 2,
+      "min_down_time": 2,
+      "initial_operating_hours": 10,
+      "initial_online": true,
+      "initial_up_hours": 3,
+      "initial_down_hours": 0
+    },
+    {
+      "name": "GT-2",
+      "max_capacity": 95,
+      "min_capacity": 20,
+      "fixed_cost": 72,
+      "variable_cost": 16,
+      "maintenance_cost": 1500,
+      "min_operating_hours_between_maintenance": 16,
+      "max_operating_hours_between_maintenance": 34,
+      "maintenance_duration_periods": 1,
+      "startup_cost": 110,
+      "min_up_time": 2,
+      "min_down_time": 2,
+      "initial_operating_hours": 8,
+      "initial_online": false,
+      "initial_up_hours": 0,
+      "initial_down_hours": 999999
+    },
+    {
+      "name": "ST-1",
+      "max_capacity": 140,
+      "min_capacity": 40,
+      "fixed_cost": 92,
+      "variable_cost": 11,
+      "maintenance_cost": 2100,
+      "min_operating_hours_between_maintenance": 20,
+      "max_operating_hours_between_maintenance": 42,
+      "maintenance_duration_periods": 1,
+      "startup_cost": 90,
+      "min_up_time": 3,
+      "min_down_time": 2,
+      "initial_operating_hours": 12,
+      "initial_online": false,
+      "initial_up_hours": 0,
+      "initial_down_hours": 999999
+    },
+    {
+      "name": "CC-1",
+      "max_capacity": 125,
+      "min_capacity": 35,
+      "fixed_cost": 88,
+      "variable_cost": 12,
+      "maintenance_cost": 1900,
+      "min_operating_hours_between_maintenance": 18,
+      "max_operating_hours_between_maintenance": 40,
+      "maintenance_duration_periods": 1,
+      "startup_cost": 100,
+      "min_up_time": 2,
+      "min_down_time": 2,
+      "initial_operating_hours": 6,
+      "initial_online": false,
+      "initial_up_hours": 0,
+      "initial_down_hours": 999999
+    }
+  ]
+}
