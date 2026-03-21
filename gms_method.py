@@ -158,7 +158,7 @@ def default_runtime_state(case: SystemCase) -> RuntimeState:
 def solve_gms_with_aco(
     case: SystemCase,
     config: ACOConfig | None = None,
-    progress_callback: Callable[[list[dict[str, int | float | None]]], None] | None = None,
+    progress_callback: Callable[[list[dict[str, int | float | None]], Sequence[Sequence[float]], Sequence[Sequence[float]]], None] | None = None,
 ) -> GMSSolution:
     validate_case(case)
     cfg = config or ACOConfig()
@@ -226,7 +226,7 @@ def solve_gms_with_aco(
             }
         )
         if progress_callback is not None:
-            progress_callback(iteration_history)
+            progress_callback(iteration_history, pheromone_yes, pheromone_no)
 
     if best_solution is None:
         raise RuntimeError("the ACO solver could not build a feasible schedule for the provided case")
@@ -783,15 +783,7 @@ def save_history_plot(history: list[dict[str, int | float | None]], path: str | 
     if not history:
         raise ValueError("history is empty")
 
-    x_values = [int(item["iteration"]) for item in history]
-    iteration_best = [
-        math.nan if item["iteration_best_cost"] is None else float(item["iteration_best_cost"])
-        for item in history
-    ]
-    global_best = [
-        math.nan if item["global_best_cost"] is None else float(item["global_best_cost"])
-        for item in history
-    ]
+    x_values, iteration_best, global_best = _extract_history_series(history)
 
     plt.figure(figsize=(10, 5))
     plt.plot(x_values, iteration_best, marker="o", linewidth=1.2, label="Iteration best")
@@ -804,6 +796,113 @@ def save_history_plot(history: list[dict[str, int | float | None]], path: str | 
     plt.tight_layout()
     plt.savefig(path, dpi=160)
     plt.close()
+
+
+def _extract_history_series(
+    history: list[dict[str, int | float | None]],
+) -> tuple[list[int], list[float], list[float]]:
+    x_values = [int(item["iteration"]) for item in history]
+    iteration_best = [
+        math.nan if item["iteration_best_cost"] is None else float(item["iteration_best_cost"])
+        for item in history
+    ]
+    global_best = [
+        math.nan if item["global_best_cost"] is None else float(item["global_best_cost"])
+        for item in history
+    ]
+
+    return x_values, iteration_best, global_best
+
+
+def _draw_history_axis(ax: Any, history: list[dict[str, int | float | None]]) -> None:
+    x_values, iteration_best, global_best = _extract_history_series(history)
+
+    ax.plot(x_values, iteration_best, marker="o", linewidth=1.2, label="Iteration best")
+    ax.plot(x_values, global_best, marker="s", linewidth=1.4, label="Global best")
+    ax.set_title("ACO convergence history")
+    ax.set_xlabel("Iteration")
+    ax.set_ylabel("Objective cost")
+    ax.grid(True, alpha=0.25)
+    ax.legend()
+
+
+def save_pheromone_heatmap(
+    pheromone_yes: Sequence[Sequence[float]],
+    pheromone_no: Sequence[Sequence[float]],
+    path: str | Path,
+    mode: str = "yes",
+    annotate: bool = False,
+    history: list[dict[str, int | float | None]] | None = None,
+) -> None:
+    def _annotate(ax: Any, data: Sequence[Sequence[float]]) -> None:
+        if not annotate:
+            return
+        for row_idx, row in enumerate(data):
+            for col_idx, value in enumerate(row):
+                ax.text(col_idx, row_idx, f"{value:.2f}", ha="center", va="center", fontsize=5, color="white")
+
+    if mode == "both":
+        if history:
+            figure = plt.figure(figsize=(16, 10))
+            grid = figure.add_gridspec(2, 2, height_ratios=[3, 2])
+            axes = [figure.add_subplot(grid[0, 0]), figure.add_subplot(grid[0, 1])]
+            history_axis = figure.add_subplot(grid[1, :])
+        else:
+            figure, axes = plt.subplots(1, 2, figsize=(16, 6), sharey=True)
+            history_axis = None
+        yes_image = axes[0].imshow(pheromone_yes, aspect="auto", cmap="viridis")
+        no_image = axes[1].imshow(pheromone_no, aspect="auto", cmap="magma")
+        axes[0].set_title("Pheromone: YES maintenance")
+        axes[1].set_title("Pheromone: NO maintenance")
+        axes[0].set_xlabel("Period")
+        axes[1].set_xlabel("Period")
+        axes[0].set_ylabel("Unit")
+        figure.colorbar(yes_image, ax=axes[0], label="YES pheromone")
+        figure.colorbar(no_image, ax=axes[1], label="NO pheromone")
+        _annotate(axes[0], pheromone_yes)
+        _annotate(axes[1], pheromone_no)
+        if history_axis is not None:
+            _draw_history_axis(history_axis, history)
+        figure.tight_layout()
+        figure.savefig(path, dpi=160)
+        plt.close(figure)
+        return
+
+    if mode == "yes":
+        data = pheromone_yes
+        title = "Pheromone heatmap: maintenance choice"
+        cmap = "viridis"
+    elif mode == "no":
+        data = pheromone_no
+        title = "Pheromone heatmap: no-maintenance choice"
+        cmap = "magma"
+    else:
+        data = [
+            [yes_value - no_value for yes_value, no_value in zip(yes_row, no_row)]
+            for yes_row, no_row in zip(pheromone_yes, pheromone_no)
+        ]
+        title = "Pheromone heatmap: yes minus no"
+        cmap = "coolwarm"
+
+    if history:
+        figure = plt.figure(figsize=(12, 9))
+        grid = figure.add_gridspec(2, 1, height_ratios=[3, 2])
+        axis = figure.add_subplot(grid[0, 0])
+        history_axis = figure.add_subplot(grid[1, 0])
+    else:
+        figure, axis = plt.subplots(figsize=(12, 6))
+        history_axis = None
+    image = axis.imshow(data, aspect="auto", cmap=cmap)
+    figure.colorbar(image, ax=axis, label="Pheromone level")
+    axis.set_title(title)
+    axis.set_xlabel("Period")
+    axis.set_ylabel("Unit")
+    _annotate(axis, data)
+    if history_axis is not None:
+        _draw_history_axis(history_axis, history)
+    figure.tight_layout()
+    figure.savefig(path, dpi=160)
+    plt.close(figure)
 
 
 class LivePlotter:
@@ -860,6 +959,142 @@ class LivePlotter:
             plt.ioff()
 
 
+class LivePheromonePlotter:
+    def __init__(
+        self,
+        image_path: str | Path | None = None,
+        show_window: bool = False,
+        mode: str = "yes",
+        annotate: bool = False,
+    ) -> None:
+        self.image_path = None if image_path is None else Path(image_path)
+        self.show_window = show_window
+        self.mode = mode
+        self.annotate = annotate
+        self.figure = None
+        self.axis = None
+        self.axes = None
+        self.image = None
+        self.images = None
+
+        if self.show_window:
+            plt.ion()
+            if self.mode == "both":
+                self.figure, self.axes = plt.subplots(1, 2, figsize=(16, 6), sharey=True)
+                self.axes[0].set_title("Live pheromone: YES")
+                self.axes[1].set_title("Live pheromone: NO")
+                self.axes[0].set_xlabel("Period")
+                self.axes[1].set_xlabel("Period")
+                self.axes[0].set_ylabel("Unit")
+            else:
+                self.figure, self.axis = plt.subplots(figsize=(12, 6))
+                self.axis.set_title("Live pheromone heatmap")
+                self.axis.set_xlabel("Period")
+                self.axis.set_ylabel("Unit")
+            self.figure.tight_layout()
+            self.figure.show()
+
+    def update(
+        self,
+        pheromone_yes: Sequence[Sequence[float]],
+        pheromone_no: Sequence[Sequence[float]],
+        history: list[dict[str, int | float | None]] | None = None,
+    ) -> None:
+        if self.image_path is not None:
+            save_pheromone_heatmap(
+                pheromone_yes,
+                pheromone_no,
+                self.image_path,
+                self.mode,
+                self.annotate,
+                history,
+            )
+
+        if not self.show_window or self.figure is None:
+            return
+
+        if self.mode == "both":
+            if self.axes is None:
+                return
+            if self.images is None:
+                yes_image = self.axes[0].imshow(pheromone_yes, aspect="auto", cmap="viridis")
+                no_image = self.axes[1].imshow(pheromone_no, aspect="auto", cmap="magma")
+                self.figure.colorbar(yes_image, ax=self.axes[0], label="YES pheromone")
+                self.figure.colorbar(no_image, ax=self.axes[1], label="NO pheromone")
+                self.images = (yes_image, no_image)
+            else:
+                self.images[0].set_data(pheromone_yes)
+                self.images[0].autoscale()
+                self.images[1].set_data(pheromone_no)
+                self.images[1].autoscale()
+            self.figure.canvas.draw_idle()
+            self.figure.canvas.flush_events()
+            plt.pause(0.01)
+            return
+
+        if self.axis is None:
+            return
+
+        if self.mode == "yes":
+            data = pheromone_yes
+            title = "Live pheromone heatmap: maintenance choice"
+            cmap = "viridis"
+        elif self.mode == "no":
+            data = pheromone_no
+            title = "Live pheromone heatmap: no-maintenance choice"
+            cmap = "magma"
+        else:
+            data = [
+                [yes_value - no_value for yes_value, no_value in zip(yes_row, no_row)]
+                for yes_row, no_row in zip(pheromone_yes, pheromone_no)
+            ]
+            title = "Live pheromone heatmap: yes minus no"
+            cmap = "coolwarm"
+
+        if self.image is None:
+            self.image = self.axis.imshow(data, aspect="auto", cmap=cmap)
+            self.figure.colorbar(self.image, ax=self.axis, label="Pheromone level")
+        else:
+            self.image.set_data(data)
+            self.image.autoscale()
+
+        self.axis.set_title(title)
+        self.figure.canvas.draw_idle()
+        self.figure.canvas.flush_events()
+        plt.pause(0.01)
+
+    def finalize(self) -> None:
+        if self.show_window:
+            plt.ioff()
+
+
+class ProgressTracker:
+    def __init__(
+        self,
+        convergence_plotter: LivePlotter | None = None,
+        pheromone_plotter: LivePheromonePlotter | None = None,
+    ) -> None:
+        self.convergence_plotter = convergence_plotter
+        self.pheromone_plotter = pheromone_plotter
+
+    def update(
+        self,
+        history: list[dict[str, int | float | None]],
+        pheromone_yes: Sequence[Sequence[float]],
+        pheromone_no: Sequence[Sequence[float]],
+    ) -> None:
+        if self.convergence_plotter is not None:
+            self.convergence_plotter.update(history)
+        if self.pheromone_plotter is not None:
+            self.pheromone_plotter.update(pheromone_yes, pheromone_no, history)
+
+    def finalize(self) -> None:
+        if self.convergence_plotter is not None:
+            self.convergence_plotter.finalize()
+        if self.pheromone_plotter is not None:
+            self.pheromone_plotter.finalize()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Operational-hours generator maintenance scheduling based on the PDF method.",
@@ -875,6 +1110,10 @@ def main() -> None:
     parser.add_argument("--plot-history", help="Optional path to save a convergence plot image.")
     parser.add_argument("--live-plot", action="store_true", help="Open a live convergence chart window during optimization.")
     parser.add_argument("--live-plot-path", help="Optional image path to update after every iteration for near-live convergence viewing.")
+    parser.add_argument("--live-pheromone", action="store_true", help="Open a live pheromone heatmap window during optimization.")
+    parser.add_argument("--live-pheromone-path", help="Optional image path to update after every iteration for pheromone tracking.")
+    parser.add_argument("--pheromone-mode", choices=["yes", "no", "diff", "both"], default="yes", help="Which pheromone values to draw.")
+    parser.add_argument("--annotate-pheromone", action="store_true", help="Write pheromone values inside heatmap cells. Best for small demo cases.")
     args = parser.parse_args()
 
     if args.demo_case:
@@ -887,9 +1126,21 @@ def main() -> None:
     else:
         case = build_demo_case(args.demo_units)
 
-    live_plotter = None
-    if args.live_plot or args.live_plot_path:
-        live_plotter = LivePlotter(image_path=args.live_plot_path, show_window=args.live_plot)
+    progress_tracker = None
+    if args.live_plot or args.live_plot_path or args.live_pheromone or args.live_pheromone_path:
+        progress_tracker = ProgressTracker(
+            convergence_plotter=LivePlotter(image_path=args.live_plot_path, show_window=args.live_plot)
+            if args.live_plot or args.live_plot_path
+            else None,
+            pheromone_plotter=LivePheromonePlotter(
+                image_path=args.live_pheromone_path,
+                show_window=args.live_pheromone,
+                mode=args.pheromone_mode,
+                annotate=args.annotate_pheromone,
+            )
+            if args.live_pheromone or args.live_pheromone_path
+            else None,
+        )
 
     solution = solve_gms_with_aco(
         case,
@@ -898,11 +1149,11 @@ def main() -> None:
             ants_per_iteration=args.ants,
             seed=args.seed,
         ),
-        progress_callback=None if live_plotter is None else live_plotter.update,
+        progress_callback=None if progress_tracker is None else progress_tracker.update,
     )
 
-    if live_plotter is not None:
-        live_plotter.finalize()
+    if progress_tracker is not None:
+        progress_tracker.finalize()
 
     if args.show_progress:
         for item in solution.metadata.get("iteration_history", []):
